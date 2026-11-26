@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: factoryflow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-factoryflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-factoryflow_dev_pwd}
+      POSTGRES_DB: ${POSTGRES_DB:-factoryflow}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-factoryflow} -d ${POSTGRES_DB:-factoryflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: factoryflow-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-factoryflow}:${POSTGRES_PASSWORD:-factoryflow_dev_pwd}@postgres:5432/${POSTGRES_DB:-factoryflow}?schema=public
+      PORT: 5000
+      NODE_ENV: production
+      JWT_SECRET: ${JWT_SECRET:-factoryflow-docker-demo-secret-change-in-prod-32chars}
+      JWT_EXPIRES_IN: 12h
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "5000:5000"
+    command: sh -c "npx prisma migrate deploy && node prisma/seed.js && node src/server.js"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://localhost:5000/api
+    container_name: factoryflow-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  pgdata:

@@ -1,0 +1,823 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  SALESMAN
+  ADMIN
+  PRODUCTION
+  AUDITOR
+  OWNER
+}
+
+enum UnitCategory {
+  WEIGHT
+  VOLUME
+  COUNT
+}
+
+enum MaterialType {
+  RAW_MATERIAL
+  PACKAGING_MATERIAL
+}
+
+enum CustomerType {
+  RETAILER
+  DISTRIBUTOR
+}
+
+enum ItemCategory {
+  RAW_MATERIAL
+  PACKAGING_MATERIAL
+  FINISHED_GOOD
+  WIP
+}
+
+enum MovementType {
+  OPENING_STOCK
+  PURCHASE_RECEIPT
+  PRODUCTION_CONSUMPTION
+  PRODUCTION_OUTPUT
+  SALES_DISPATCH
+  CUSTOMER_RETURN
+  SUPPLIER_RETURN
+  STOCK_ADJUSTMENT
+  REVERSAL
+}
+
+enum MovementDirection {
+  IN
+  OUT
+}
+
+enum PurchaseStatus {
+  POSTED
+  CANCELLED
+}
+
+enum ProductionStatus {
+  DRAFT
+  POSTED
+  REVERSED
+}
+
+enum VarianceType {
+  WITHIN_TOLERANCE
+  EXCESS_CONSUMPTION
+  REDUCED_CONSUMPTION
+}
+
+enum OverheadCategory {
+  LABOUR
+  ELECTRICITY
+  GAS
+  GAS_AND_POWER
+  OTHER
+}
+
+enum OrderStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  INVOICED
+  PARTIALLY_DISPATCHED
+  DISPATCHED
+  CANCELLED
+}
+
+enum SupplyType {
+  INTRA_STATE
+  INTER_STATE
+}
+
+enum InvoiceStatus {
+  POSTED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum DispatchProgressStatus {
+  PENDING
+  PARTIAL
+  DISPATCHED
+}
+
+enum DispatchStatus {
+  POSTED
+  REVERSED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  NEFT_RTGS
+}
+
+enum NotificationType {
+  LOW_STOCK
+  VARIANCE_ALERT
+  EXPIRY_WARNING
+  ORDER_ALERT
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  code        RoleCode @unique
+  name        String
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  code         String   @unique
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String?
+  roleId       Int
+  role         Role     @relation(fields: [roleId], references: [id])
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignedCustomers   Customer[]      @relation("AssignedSalesman")
+  salesmanOrders      Order[]         @relation("OrderSalesman")
+  approvedOrders      Order[]         @relation("OrderApprover")
+  purchases           Purchase[]
+  createdRuns         ProductionRun[] @relation("RunCreator")
+  postedRuns          ProductionRun[] @relation("RunPoster")
+  overheadsRecorded   ProductionOverhead[]
+  invoicesCreated     Invoice[]
+  dispatchesRecorded  Dispatch[]
+  paymentsRecorded    Payment[]
+  creditNotesCreated  CreditNote[]
+  stockMovements      StockMovement[]
+  auditLogs           AuditLog[]
+  notifications       Notification[]
+  visits              SalesmanVisit[]
+
+  @@index([roleId])
+}
+
+model Unit {
+  id         Int          @id @default(autoincrement())
+  code       String       @unique
+  name       String
+  category   UnitCategory
+  baseFactor Decimal      @db.Decimal(14, 6)
+  isBase     Boolean      @default(false)
+
+  materialsAsBase     Material[]       @relation("MaterialBaseUnit")
+  materialsAsPurchase Material[]       @relation("MaterialPurchaseUnit")
+  bomItems            BOMItem[]
+  purchaseItems       PurchaseItem[]
+  conversionsFrom     UnitConversion[] @relation("FromUnit")
+  conversionsTo       UnitConversion[] @relation("ToUnit")
+}
+
+model UnitConversion {
+  id         Int      @id @default(autoincrement())
+  fromUnitId Int
+  fromUnit   Unit     @relation("FromUnit", fields: [fromUnitId], references: [id])
+  toUnitId   Int
+  toUnit     Unit     @relation("ToUnit", fields: [toUnitId], references: [id])
+  factor     Decimal  @db.Decimal(14, 6)
+  productId  Int?
+  product    Product? @relation(fields: [productId], references: [id])
+
+  @@unique([fromUnitId, toUnitId, productId])
+}
+
+model Product {
+  id               Int      @id @default(autoincrement())
+  code             String   @unique
+  name             String
+  sku              String   @unique
+  category         String
+  description      String?
+  packSizeValue    Decimal  @db.Decimal(12, 3)
+  packSizeUnit     String
+  packetsPerCarton Int      @default(20)
+  sellingPrice     Decimal  @db.Decimal(12, 2)
+  hsnCode          String
+  gstRate          Decimal  @db.Decimal(5, 2)
+  reorderLevel     Decimal  @default(50) @db.Decimal(14, 3)
+  shelfLifeDays    Int      @default(90)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  boms              BillOfMaterials[]
+  unitConversions   UnitConversion[]
+  productionRuns    ProductionRun[]
+  productionOutputs ProductionOutput[]
+  orderItems        OrderItem[]
+  invoiceItems      InvoiceItem[]
+  dispatchItems     DispatchItem[]
+  stockMovements    StockMovement[]
+  inventoryBalance  InventoryBalance?
+  inventoryBatches  InventoryBatch[]
+
+  @@index([category])
+  @@index([isActive])
+}
+
+model Material {
+  id               Int          @id @default(autoincrement())
+  code             String       @unique
+  name             String
+  materialType     MaterialType
+  baseUnitId       Int
+  baseUnit         Unit         @relation("MaterialBaseUnit", fields: [baseUnitId], references: [id])
+  purchaseUnitId   Int
+  purchaseUnit     Unit         @relation("MaterialPurchaseUnit", fields: [purchaseUnitId], references: [id])
+  conversionFactor Decimal      @default(1) @db.Decimal(14, 6)
+  reorderLevel     Decimal      @default(10) @db.Decimal(14, 3)
+  valuationRate    Decimal      @default(0) @db.Decimal(14, 4)
+  isActive         Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  bomItems               BOMItem[]
+  purchaseItems          PurchaseItem[]
+  productionConsumptions ProductionConsumption[]
+  stockMovements         StockMovement[]
+  inventoryBalance       InventoryBalance?
+  inventoryBatches       InventoryBatch[]
+
+  @@index([materialType])
+  @@index([isActive])
+}
+
+model Customer {
+  id                 Int          @id @default(autoincrement())
+  code               String       @unique
+  name               String
+  customerType       CustomerType
+  contactPerson      String?
+  phone              String
+  email              String?
+  billingAddress     String
+  shippingAddress    String
+  state              String
+  stateCode          String
+  gstin              String?
+  creditPeriodDays   Int          @default(30)
+  assignedSalesmanId Int?
+  assignedSalesman   User?        @relation("AssignedSalesman", fields: [assignedSalesmanId], references: [id])
+  isActive           Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  orders      Order[]
+  invoices    Invoice[]
+  payments    Payment[]
+  creditNotes CreditNote[]
+  visits      SalesmanVisit[]
+
+  @@index([assignedSalesmanId])
+  @@index([stateCode])
+}
+
+model Supplier {
+  id            Int      @id @default(autoincrement())
+  code          String   @unique
+  name          String
+  contactPerson String?
+  phone         String
+  email         String?
+  address       String
+  state         String
+  stateCode     String
+  gstin         String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  purchases Purchase[]
+}
+
+model BillOfMaterials {
+  id                Int      @id @default(autoincrement())
+  bomCode           String   @unique
+  productId         Int
+  product           Product  @relation(fields: [productId], references: [id])
+  version           Int      @default(1)
+  standardBatchSize Decimal  @default(1) @db.Decimal(12, 3)
+  expectedOutputQty Decimal  @db.Decimal(14, 3)
+  effectiveDate     DateTime @default(now())
+  notes             String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  items          BOMItem[]
+  productionRuns ProductionRun[]
+
+  @@unique([productId, version])
+  @@index([productId, isActive])
+}
+
+model BOMItem {
+  id          Int             @id @default(autoincrement())
+  bomId       Int
+  bom         BillOfMaterials @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  materialId  Int
+  material    Material        @relation(fields: [materialId], references: [id])
+  standardQty Decimal         @db.Decimal(14, 4)
+  unitId      Int
+  unit        Unit            @relation(fields: [unitId], references: [id])
+  notes       String?
+
+  @@unique([bomId, materialId])
+}
+
+model Purchase {
+  id                 Int            @id @default(autoincrement())
+  purchaseNumber     String         @unique
+  referenceNumber    String?
+  supplierId         Int
+  supplier           Supplier       @relation(fields: [supplierId], references: [id])
+  purchaseDate       DateTime       @default(now())
+  totalAmount        Decimal        @db.Decimal(14, 2)
+  status             PurchaseStatus @default(POSTED)
+  notes              String?
+  clientSubmissionId String?        @unique
+  createdById        Int
+  createdBy          User           @relation(fields: [createdById], references: [id])
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  items PurchaseItem[]
+
+  @@index([supplierId])
+  @@index([purchaseDate])
+}
+
+model PurchaseItem {
+  id           Int      @id @default(autoincrement())
+  purchaseId   Int
+  purchase     Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  materialId   Int
+  material     Material @relation(fields: [materialId], references: [id])
+  quantity     Decimal  @db.Decimal(14, 3)
+  unitId       Int
+  unit         Unit     @relation(fields: [unitId], references: [id])
+  baseQuantity Decimal  @db.Decimal(14, 3)
+  unitRate     Decimal  @db.Decimal(14, 4)
+  baseUnitRate Decimal  @db.Decimal(14, 4)
+  lineTotal    Decimal  @db.Decimal(14, 2)
+}
+
+model ProductionRun {
+  id                         Int              @id @default(autoincrement())
+  runNumber                  String           @unique
+  productId                  Int
+  product                    Product          @relation(fields: [productId], references: [id])
+  bomId                      Int
+  bom                        BillOfMaterials  @relation(fields: [bomId], references: [id])
+  batches                    Decimal          @db.Decimal(10, 3)
+  plannedOutputQty           Decimal          @db.Decimal(14, 3)
+  actualGoodOutputQty        Decimal          @default(0) @db.Decimal(14, 3)
+  wastageQty                 Decimal          @default(0) @db.Decimal(14, 3)
+  damagedPouchQty            Decimal          @default(0) @db.Decimal(14, 3)
+  yieldVarianceQty           Decimal          @default(0) @db.Decimal(14, 3)
+  yieldVariancePct           Decimal          @default(0) @db.Decimal(8, 2)
+  isYieldVarianceFlagged     Boolean          @default(false)
+  hasMaterialVarianceFlagged Boolean          @default(false)
+  rawMaterialCost            Decimal          @default(0) @db.Decimal(14, 2)
+  packagingCost              Decimal          @default(0) @db.Decimal(14, 2)
+  labourCost                 Decimal          @default(0) @db.Decimal(14, 2)
+  electricityCost            Decimal          @default(0) @db.Decimal(14, 2)
+  gasCost                    Decimal          @default(0) @db.Decimal(14, 2)
+  otherOverheadCost          Decimal          @default(0) @db.Decimal(14, 2)
+  totalManufacturingCost     Decimal          @default(0) @db.Decimal(14, 2)
+  costPerPacket              Decimal          @default(0) @db.Decimal(14, 4)
+  sellingPriceSnapshot       Decimal          @default(0) @db.Decimal(12, 2)
+  marginPerPacket            Decimal          @default(0) @db.Decimal(14, 4)
+  marginPct                  Decimal          @default(0) @db.Decimal(8, 2)
+  batchNumber                String?          @unique
+  mfgDate                    DateTime?
+  expiryDate                 DateTime?
+  status                     ProductionStatus @default(DRAFT)
+  clientSubmissionId         String?          @unique
+  notes                      String?
+  startedAt                  DateTime         @default(now())
+  postedAt                   DateTime?
+  createdById                Int
+  createdBy                  User             @relation("RunCreator", fields: [createdById], references: [id])
+  postedById                 Int?
+  postedBy                   User?            @relation("RunPoster", fields: [postedById], references: [id])
+  createdAt                  DateTime         @default(now())
+  updatedAt                  DateTime         @updatedAt
+
+  consumptions ProductionConsumption[]
+  outputs      ProductionOutput[]
+  overheads    ProductionOverhead[]
+  batchesOut   InventoryBatch[]
+
+  @@index([productId])
+  @@index([status])
+  @@index([startedAt])
+}
+
+model ProductionConsumption {
+  id                Int           @id @default(autoincrement())
+  productionRunId   Int
+  productionRun     ProductionRun @relation(fields: [productionRunId], references: [id], onDelete: Cascade)
+  materialId        Int
+  material          Material      @relation(fields: [materialId], references: [id])
+  plannedQty        Decimal       @db.Decimal(14, 4)
+  actualQty         Decimal       @db.Decimal(14, 4)
+  damagedQty        Decimal       @default(0) @db.Decimal(14, 4)
+  varianceQty       Decimal       @default(0) @db.Decimal(14, 4)
+  variancePct       Decimal       @default(0) @db.Decimal(8, 2)
+  varianceType      VarianceType  @default(WITHIN_TOLERANCE)
+  isFlagged         Boolean       @default(false)
+  unitValuationRate Decimal       @default(0) @db.Decimal(14, 4)
+  totalCost         Decimal       @default(0) @db.Decimal(14, 2)
+
+  @@unique([productionRunId, materialId])
+}
+
+model ProductionOutput {
+  id              Int           @id @default(autoincrement())
+  productionRunId Int
+  productionRun   ProductionRun @relation(fields: [productionRunId], references: [id], onDelete: Cascade)
+  productId       Int
+  product         Product       @relation(fields: [productId], references: [id])
+  goodQty         Decimal       @db.Decimal(14, 3)
+  scrapQty        Decimal       @default(0) @db.Decimal(14, 3)
+  batchNumber     String
+  mfgDate         DateTime
+  expiryDate      DateTime
+  createdAt       DateTime      @default(now())
+}
+
+model ProductionOverhead {
+  id              Int              @id @default(autoincrement())
+  productionRunId Int
+  productionRun   ProductionRun    @relation(fields: [productionRunId], references: [id], onDelete: Cascade)
+  category        OverheadCategory
+  description     String?
+  amount          Decimal          @db.Decimal(14, 2)
+  recordedById    Int
+  recordedBy      User             @relation(fields: [recordedById], references: [id])
+  createdAt       DateTime         @default(now())
+
+  @@index([productionRunId])
+}
+
+model Order {
+  id                 Int         @id @default(autoincrement())
+  orderNumber        String      @unique
+  customerId         Int
+  customer           Customer    @relation(fields: [customerId], references: [id])
+  salesmanId         Int
+  salesman           User        @relation("OrderSalesman", fields: [salesmanId], references: [id])
+  orderDate          DateTime    @default(now())
+  status             OrderStatus @default(SUBMITTED)
+  subtotalAmount     Decimal     @db.Decimal(14, 2)
+  estimatedTaxAmount Decimal     @db.Decimal(14, 2)
+  totalAmount        Decimal     @db.Decimal(14, 2)
+  notes              String?
+  rejectionReason    String?
+  clientSubmissionId String?     @unique
+  isOfflineSync      Boolean     @default(false)
+  approvedById       Int?
+  approvedBy         User?       @relation("OrderApprover", fields: [approvedById], references: [id])
+  approvedAt         DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  items      OrderItem[]
+  invoice    Invoice?
+  dispatches Dispatch[]
+
+  @@index([customerId])
+  @@index([salesmanId])
+  @@index([status])
+  @@index([orderDate])
+}
+
+model OrderItem {
+  id                Int     @id @default(autoincrement())
+  orderId           Int
+  order             Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId         Int
+  product           Product @relation(fields: [productId], references: [id])
+  quantity          Decimal @db.Decimal(14, 3)
+  originalQty       Decimal @db.Decimal(14, 3)
+  unitPrice         Decimal @db.Decimal(12, 2)
+  originalUnitPrice Decimal @db.Decimal(12, 2)
+  gstRate           Decimal @db.Decimal(5, 2)
+  lineTaxable       Decimal @db.Decimal(14, 2)
+  lineTax           Decimal @db.Decimal(14, 2)
+  lineTotal         Decimal @db.Decimal(14, 2)
+}
+
+model Invoice {
+  id                      Int                    @id @default(autoincrement())
+  invoiceNumber           String                 @unique
+  financialYear           String
+  orderId                 Int                    @unique
+  order                   Order                  @relation(fields: [orderId], references: [id])
+  customerId              Int
+  customer                Customer               @relation(fields: [customerId], references: [id])
+  invoiceDate             DateTime               @default(now())
+  dueDate                 DateTime
+  placeOfSupply           String
+  placeOfSupplyCode       String
+  factoryState            String
+  factoryStateCode        String
+  supplyType              SupplyType
+  taxableValue            Decimal                @db.Decimal(14, 2)
+  cgstAmount              Decimal                @default(0) @db.Decimal(14, 2)
+  sgstAmount              Decimal                @default(0) @db.Decimal(14, 2)
+  igstAmount              Decimal                @default(0) @db.Decimal(14, 2)
+  totalAmount             Decimal                @db.Decimal(14, 2)
+  paidAmount              Decimal                @default(0) @db.Decimal(14, 2)
+  creditedAmount          Decimal                @default(0) @db.Decimal(14, 2)
+  status                  InvoiceStatus          @default(POSTED)
+  dispatchStatus          DispatchProgressStatus @default(PENDING)
+  customerNameSnapshot    String
+  customerGstinSnapshot   String?
+  billingAddressSnapshot  String
+  shippingAddressSnapshot String
+  eInvoiceMockJson        Json?
+  createdById             Int
+  createdBy               User                   @relation(fields: [createdById], references: [id])
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+
+  items       InvoiceItem[]
+  dispatches  Dispatch[]
+  payments    Payment[]
+  creditNotes CreditNote[]
+
+  @@index([customerId])
+  @@index([financialYear])
+  @@index([invoiceDate])
+  @@index([status])
+}
+
+model InvoiceItem {
+  id                  Int     @id @default(autoincrement())
+  invoiceId           Int
+  invoice             Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  productId           Int
+  product             Product @relation(fields: [productId], references: [id])
+  productNameSnapshot String
+  hsnCodeSnapshot     String
+  quantity            Decimal @db.Decimal(14, 3)
+  dispatchedQty       Decimal @default(0) @db.Decimal(14, 3)
+  unitPrice           Decimal @db.Decimal(12, 2)
+  taxableValue        Decimal @db.Decimal(14, 2)
+  gstRate             Decimal @db.Decimal(5, 2)
+  cgstRate            Decimal @default(0) @db.Decimal(5, 2)
+  cgstAmount          Decimal @default(0) @db.Decimal(14, 2)
+  sgstRate            Decimal @default(0) @db.Decimal(5, 2)
+  sgstAmount          Decimal @default(0) @db.Decimal(14, 2)
+  igstRate            Decimal @default(0) @db.Decimal(5, 2)
+  igstAmount          Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal           Decimal @db.Decimal(14, 2)
+
+  dispatchItems DispatchItem[]
+}
+
+model Dispatch {
+  id                 Int            @id @default(autoincrement())
+  dispatchNumber     String         @unique
+  invoiceId          Int
+  invoice            Invoice        @relation(fields: [invoiceId], references: [id])
+  orderId            Int
+  order              Order          @relation(fields: [orderId], references: [id])
+  dispatchDate       DateTime       @default(now())
+  shipmentRef        String?
+  vehicleNumber      String?
+  notes              String?
+  status             DispatchStatus @default(POSTED)
+  clientSubmissionId String?        @unique
+  dispatchedById     Int
+  dispatchedBy       User           @relation(fields: [dispatchedById], references: [id])
+  createdAt          DateTime       @default(now())
+
+  items DispatchItem[]
+
+  @@index([invoiceId])
+  @@index([dispatchDate])
+}
+
+model DispatchItem {
+  id            Int             @id @default(autoincrement())
+  dispatchId    Int
+  dispatch      Dispatch        @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  invoiceItemId Int
+  invoiceItem   InvoiceItem     @relation(fields: [invoiceItemId], references: [id])
+  productId     Int
+  product       Product         @relation(fields: [productId], references: [id])
+  batchId       Int?
+  batch         InventoryBatch? @relation(fields: [batchId], references: [id])
+  quantity      Decimal         @db.Decimal(14, 3)
+}
+
+model Payment {
+  id                 Int           @id @default(autoincrement())
+  paymentNumber      String        @unique
+  customerId         Int
+  customer           Customer      @relation(fields: [customerId], references: [id])
+  invoiceId          Int
+  invoice            Invoice       @relation(fields: [invoiceId], references: [id])
+  paymentDate        DateTime      @default(now())
+  amount             Decimal       @db.Decimal(14, 2)
+  paymentMethod      PaymentMethod
+  transactionRef     String?
+  notes              String?
+  clientSubmissionId String?       @unique
+  recordedById       Int
+  recordedBy         User          @relation(fields: [recordedById], references: [id])
+  createdAt          DateTime      @default(now())
+
+  @@index([customerId])
+  @@index([invoiceId])
+  @@index([paymentDate])
+}
+
+model CreditNote {
+  id               Int      @id @default(autoincrement())
+  creditNoteNumber String   @unique
+  financialYear    String
+  invoiceId        Int
+  invoice          Invoice  @relation(fields: [invoiceId], references: [id])
+  customerId       Int
+  customer         Customer @relation(fields: [customerId], references: [id])
+  creditDate       DateTime @default(now())
+  reason           String
+  taxableValue     Decimal  @db.Decimal(14, 2)
+  cgstAmount       Decimal  @default(0) @db.Decimal(14, 2)
+  sgstAmount       Decimal  @default(0) @db.Decimal(14, 2)
+  igstAmount       Decimal  @default(0) @db.Decimal(14, 2)
+  totalAmount      Decimal  @db.Decimal(14, 2)
+  restockReturned  Boolean  @default(false)
+  createdById      Int
+  createdBy        User     @relation(fields: [createdById], references: [id])
+  createdAt        DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([customerId])
+}
+
+model StockMovement {
+  id              Int               @id @default(autoincrement())
+  movementNumber  String            @unique
+  itemCategory    ItemCategory
+  materialId      Int?
+  material        Material?         @relation(fields: [materialId], references: [id])
+  productId       Int?
+  product         Product?          @relation(fields: [productId], references: [id])
+  batchId         Int?
+  batch           InventoryBatch?   @relation(fields: [batchId], references: [id])
+  movementType    MovementType
+  direction       MovementDirection
+  quantity        Decimal           @db.Decimal(14, 4)
+  baseUnit        String
+  unitRate        Decimal           @default(0) @db.Decimal(14, 4)
+  totalValue      Decimal           @default(0) @db.Decimal(14, 2)
+  balanceAfter    Decimal           @db.Decimal(14, 4)
+  transactionDate DateTime          @default(now())
+  sourceDocType   String
+  sourceDocId     Int
+  sourceDocRef    String
+  description     String?
+  performedById   Int
+  performedBy     User              @relation(fields: [performedById], references: [id])
+  createdAt       DateTime          @default(now())
+
+  @@index([itemCategory])
+  @@index([materialId, transactionDate])
+  @@index([productId, transactionDate])
+  @@index([sourceDocType, sourceDocId])
+  @@index([transactionDate])
+}
+
+model InventoryBalance {
+  id               Int          @id @default(autoincrement())
+  itemCategory     ItemCategory
+  materialId       Int?         @unique
+  material         Material?    @relation(fields: [materialId], references: [id])
+  productId        Int?         @unique
+  product          Product?     @relation(fields: [productId], references: [id])
+  baseUnit         String
+  physicalQty      Decimal      @default(0) @db.Decimal(14, 4)
+  reservedQty      Decimal      @default(0) @db.Decimal(14, 4)
+  avgValuationRate Decimal      @default(0) @db.Decimal(14, 4)
+  lastReconciledAt DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([itemCategory])
+}
+
+model InventoryBatch {
+  id              Int            @id @default(autoincrement())
+  batchNumber     String         @unique
+  itemCategory    ItemCategory
+  materialId      Int?
+  material        Material?      @relation(fields: [materialId], references: [id])
+  productId       Int?
+  product         Product?       @relation(fields: [productId], references: [id])
+  productionRunId Int?
+  productionRun   ProductionRun? @relation(fields: [productionRunId], references: [id])
+  mfgDate         DateTime
+  expiryDate      DateTime
+  initialQty      Decimal        @db.Decimal(14, 4)
+  remainingQty    Decimal        @db.Decimal(14, 4)
+  unitCost        Decimal        @default(0) @db.Decimal(14, 4)
+  isOpeningStock  Boolean        @default(false)
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+
+  stockMovements StockMovement[]
+  dispatchItems  DispatchItem[]
+
+  @@index([productId, expiryDate])
+  @@index([materialId, expiryDate])
+}
+
+model AuditLog {
+  id              Int      @id @default(autoincrement())
+  userId          Int
+  user            User     @relation(fields: [userId], references: [id])
+  userRole        RoleCode
+  action          String
+  entityType      String
+  entityId        String
+  referenceNumber String?
+  oldValues       Json?
+  newValues       Json?
+  ipAddress       String?
+  createdAt       DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Notification {
+  id         Int              @id @default(autoincrement())
+  targetRole RoleCode?
+  userId     Int?
+  user       User?            @relation(fields: [userId], references: [id])
+  type       NotificationType
+  title      String
+  message    String
+  entityType String?
+  entityId   String?
+  isRead     Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+
+  @@index([targetRole, isRead])
+  @@index([createdAt])
+}
+
+model Setting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model FinancialSequence {
+  id            Int    @id @default(autoincrement())
+  prefix        String
+  financialYear String
+  lastNumber    Int    @default(0)
+
+  @@unique([prefix, financialYear])
+}
+
+model SalesmanVisit {
+  id         Int      @id @default(autoincrement())
+  salesmanId Int
+  salesman   User     @relation(fields: [salesmanId], references: [id])
+  customerId Int
+  customer   Customer @relation(fields: [customerId], references: [id])
+  visitDate  DateTime @default(now())
+  latitude   Decimal? @db.Decimal(10, 6)
+  longitude  Decimal? @db.Decimal(10, 6)
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  @@index([salesmanId, visitDate])
+}

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+frontend/dist/
+build/
+.env
+.env.local
+.env.*.local
+*.log
+npm-debug.log*
+.pgdata/
+coverage/
+playwright-report/
+test-results/
+.DS_Store
+Thumbs.db
+backend/prisma/*.db
