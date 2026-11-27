@@ -64,10 +64,16 @@ export function generateInvoicePdf(invoice, stream) {
   doc.font('Helvetica').fontSize(8).fillColor('#1e293b');
 
   invoice.items.forEach((item, index) => {
-    const isIntra = invoice.supplyType === 'INTRA_STATE';
+    const cgstVal = Number(item.cgstAmount || 0);
+    const sgstVal = Number(item.sgstAmount || 0);
+    const igstVal = Number(item.igstAmount || 0);
+    const cgstRate = Number(item.cgstRate || 0);
+    const sgstRate = Number(item.sgstRate || 0);
+    const gstRate = Number(item.gstRate || 0);
+
     const taxDisplay = isIntra
-      ? `${Number(item.cgstAmount + item.sgstAmount).toFixed(2)} (${Number(item.cgstRate + item.sgstRate)}%)`
-      : `${Number(item.igstAmount).toFixed(2)} (${Number(item.gstRate)}%)`;
+      ? `${(cgstVal + sgstVal).toFixed(2)} (${(cgstRate + sgstRate).toFixed(1)}%)`
+      : `${igstVal.toFixed(2)} (${gstRate.toFixed(1)}%)`;
 
     doc.text(String(index + 1), 45, rowY + 5, { width: 20 });
     doc.text(`${item.productNameSnapshot || item.product.name}\nHSN: ${item.hsnCodeSnapshot || item.product.hsnCode}`, 70, rowY + 5, { width: 170 });

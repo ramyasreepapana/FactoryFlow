@@ -2,7 +2,7 @@
 
 **Project Title:** Order-to-Audit System for a Small Food Manufacturer  
 **Target Evaluation:** Centre for Digital Infrastructure, NIT Tiruchirappalli (Winter Internship Selection Assignment 2026)  
-**Author:** Full-Stack Candidate
+**Author:** Papana Ramya Sree
 
 ---
 
@@ -74,7 +74,7 @@ The mandatory benchmark sequence was executed against live PostgreSQL database s
 | **Step 8: Production Costing** | Add Labour Rs.1,200 + Gas/Power Rs.600 -> Total Cost Rs.5,855, Cost/Pkt Rs.31.14, Margin/Pkt Rs.18.86 (37.71%) | Total Cost Rs.5,855, Cost/Pkt Rs.31.1436, Margin Rs.18.8564 (37.71%) | **PASS** |
 | **Step 9: Monthly Reports** | Sales register, GSTR-1/3B mapping, stock summary, variance reports reflect live transactions | Verified across all 19 reports and exportable to CSV/Excel/Tally | **PASS** |
 
-See [`docs/BENCHMARK_RESULTS.md`](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/BENCHMARK_RESULTS.md) for full detailed table.
+See [`docs/BENCHMARK_RESULTS.md`](docs/BENCHMARK_RESULTS.md) for full detailed table.
 
 ---
 
@@ -152,14 +152,21 @@ npm --workspace=backend run test:integration
 
 ---
 
-## 8. Project Documentation Links
+## 8. Known Limitations & Scope Boundaries
+- **E-Way Bill & E-Invoice Integration:** In accordance with the assignment specifications, external paid NIC / GSTN API portals are simulated via compliant invoice data formats and GSTR-1/3B mapping rather than live government portal network requests.
+- **Single Currency:** The current accounting ledger operates strictly in Indian Rupees (INR / Rs.) with standard Indian numbering formatting.
+- **SMS Gateway:** Notification sharing defaults to direct WhatsApp Web and mailto protocols without requiring third-party paid SMS API subscriptions.
 
-- [Project Plan](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/PROJECT_PLAN.md)
-- [System Architecture](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/ARCHITECTURE.md)
-- [Design Note (≤ 2 Pages)](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/DESIGN_NOTE.md)
-- [Mandatory Benchmark Results](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/BENCHMARK_RESULTS.md)
-- [Demo Video Walkthrough Script](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/DEMO_SCRIPT.md)
-- [Interview & Viva Preparation Guide](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/INTERVIEW_PREPARATION.md)
-- [REST API Documentation](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/API_DOCUMENTATION.md)
-- [Testing & Verification Report](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/TESTING_REPORT.md)
-- [Implementation Progress Tracker](file:///c:/Users/papan/Desktop/Order-to-Audit-System/docs/IMPLEMENTATION_PROGRESS.md)
+---
+
+## 9. Project Documentation Links
+
+- [Project Plan](docs/PROJECT_PLAN.md)
+- [System Architecture](docs/ARCHITECTURE.md)
+- [Design Note (≤ 2 Pages)](docs/DESIGN_NOTE.md)
+- [Mandatory Benchmark Results](docs/BENCHMARK_RESULTS.md)
+- [Demo Video Walkthrough Script](docs/DEMO_SCRIPT.md)
+- [Interview & Viva Preparation Guide](docs/INTERVIEW_PREPARATION.md)
+- [REST API Documentation](docs/API_DOCUMENTATION.md)
+- [Testing & Verification Report](docs/TESTING_REPORT.md)
+- [Implementation Progress Tracker](docs/IMPLEMENTATION_PROGRESS.md)

@@ -73,15 +73,52 @@ export default function ReportsCenterPage() {
     enabled: activeTab === 'audit',
   });
 
-  const handleExport = (endpoint, format) => {
-    const token = localStorage.getItem('ff_token');
-    const url = `${apiUrl}/reports/${endpoint}?format=${format}&startDate=${startDate}&endDate=${endDate}`;
-    window.open(url, '_blank');
+  const handleExport = async (endpoint, format) => {
+    try {
+      const response = await api.get(`/reports/${endpoint}`, {
+        params: {
+          format,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+          asOfDate: endDate || undefined,
+        },
+        responseType: 'blob',
+      });
+      const extension = format === 'excel' ? 'xlsx' : 'csv';
+      const mimeType = format === 'excel' 
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 
+        : 'text/csv';
+      const blob = new Blob([response.data], { type: mimeType });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.setAttribute('download', `${endpoint}_${new Date().toISOString().slice(0, 10)}.${extension}`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      console.error(`Failed to export ${endpoint} as ${format}:`, err);
+    }
   };
 
-  const handleTallyExport = () => {
-    const url = `${apiUrl}/reports/tally-xml`;
-    window.open(url, '_blank');
+  const handleTallyExport = async () => {
+    try {
+      const response = await api.get('/reports/tally-xml', {
+        responseType: 'blob',
+      });
+      const blob = new Blob([response.data], { type: 'application/xml' });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.setAttribute('download', `tally_sales_vouchers_${new Date().toISOString().slice(0, 10)}.xml`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      console.error('Failed to export Tally XML:', err);
+    }
   };
 
   return (

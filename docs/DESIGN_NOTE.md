@@ -2,7 +2,7 @@
 
 **Project:** Order-to-Audit System for a Small Food Manufacturer  
 **Target:** Centre for Digital Infrastructure, NIT Tiruchirappalli (Winter Internship 2026)  
-**Author:** Full-Stack Candidate
+**Author:** Papana Ramya Sree
 
 ---
 

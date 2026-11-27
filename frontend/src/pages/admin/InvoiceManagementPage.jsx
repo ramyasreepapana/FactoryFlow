@@ -58,9 +58,23 @@ export default function InvoiceManagementPage() {
     },
   });
 
-  const downloadPdf = (invoiceId, invoiceNumber) => {
-    const url = `${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/billing/invoices/${invoiceId}/pdf`;
-    window.open(url, '_blank');
+  const downloadPdf = async (invoiceId, invoiceNumber) => {
+    try {
+      const response = await api.get(`/billing/invoices/${invoiceId}/pdf`, {
+        responseType: 'blob',
+      });
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.setAttribute('download', `${invoiceNumber || 'Invoice'}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      console.error('Failed to download invoice PDF:', err);
+    }
   };
 
   const getWhatsAppShareUrl = (inv) => {

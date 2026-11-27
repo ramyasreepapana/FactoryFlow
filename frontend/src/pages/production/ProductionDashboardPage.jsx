@@ -37,6 +37,14 @@ export default function ProductionDashboardPage() {
   const [labourCost, setLabourCost] = useState('1200');
   const [gasAndPowerCost, setGasAndPowerCost] = useState('600');
 
+  // Purchase Raw Material modal
+  const [isPurchaseOpen, setIsPurchaseOpen] = useState(false);
+  const [purchaseSupplierId, setPurchaseSupplierId] = useState('');
+  const [purchaseMaterialId, setPurchaseMaterialId] = useState('');
+  const [purchaseQty, setPurchaseQty] = useState('100');
+  const [purchaseRate, setPurchaseRate] = useState('45');
+  const [purchaseRef, setPurchaseRef] = useState('PO-2026-001');
+
   // Fetch production runs
   const { data: runsData, isLoading: runsLoading } = useQuery({
     queryKey: ['productionRuns'],
@@ -61,10 +69,30 @@ export default function ProductionDashboardPage() {
     queryFn: () => api.get('/production/planning').then((res) => res.data),
   });
 
+  // Fetch suppliers for purchase modal
+  const { data: suppliersData } = useQuery({
+    queryKey: ['suppliers'],
+    queryFn: () => api.get('/master/suppliers?active=true&limit=50').then((res) => res.data),
+  });
+
   const runs = runsData || [];
   const products = productsData || [];
   const materials = materialsData || [];
   const planning = planningData || [];
+  const suppliers = suppliersData || [];
+
+  const createPurchaseMutation = useMutation({
+    mutationFn: (payload) => api.post('/purchases', payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['inventorySummary'] });
+      queryClient.invalidateQueries({ queryKey: ['inventoryLedger'] });
+      setIsPurchaseOpen(false);
+      setStatusMsg({ type: 'success', text: 'Raw material purchase recorded successfully! Moving average valuation updated.' });
+    },
+    onError: (err) => {
+      setStatusMsg({ type: 'error', text: err?.message || 'Failed to record purchase' });
+    },
+  });
 
   const postRunMutation = useMutation({
     mutationFn: (payload) => api.post('/production/runs', payload),
@@ -137,17 +165,32 @@ export default function ProductionDashboardPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            const murukku = products.find((p) => p.code === 'PRD-MRK-200');
-            if (murukku) setSelectedProductId(String(murukku.id));
-            setIsStartRunOpen(true);
-          }}
-          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow-xs"
-        >
-          <PlusCircle className="w-4 h-4" />
-          <span>Start Production Run</span>
-        </button>
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => {
+              const flour = materials.find((m) => m.code === 'MAT-FLOUR') || materials[0];
+              if (flour) setPurchaseMaterialId(String(flour.id));
+              if (suppliers[0]) setPurchaseSupplierId(String(suppliers[0].id));
+              setIsPurchaseOpen(true);
+            }}
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow-xs"
+          >
+            <Boxes className="w-4 h-4 text-emerald-400" />
+            <span>Record RM Purchase</span>
+          </button>
+
+          <button
+            onClick={() => {
+              const murukku = products.find((p) => p.code === 'PRD-MRK-200');
+              if (murukku) setSelectedProductId(String(murukku.id));
+              setIsStartRunOpen(true);
+            }}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow-xs"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Start Production Run</span>
+          </button>
+        </div>
       </div>
 
       {statusMsg && (
@@ -487,6 +530,128 @@ export default function ProductionDashboardPage() {
                 className="px-4 py-1.5 font-bold rounded-lg bg-emerald-600 text-white"
               >
                 {addOverheadMutation.isPending ? 'Recalculating...' : 'Apply & Recalculate'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Modal: Purchase Raw Material */}
+      {isPurchaseOpen && (
+        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex justify-between items-center border-b pb-2">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
+                <Boxes className="w-4 h-4 text-emerald-600" />
+                <span>Record Raw Material Purchase (Step 1)</span>
+              </h2>
+              <button
+                onClick={() => setIsPurchaseOpen(false)}
+                className="text-slate-400 hover:text-slate-600 font-bold"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Supplier</label>
+                <select
+                  value={purchaseSupplierId}
+                  onChange={(e) => setPurchaseSupplierId(e.target.value)}
+                  className="w-full p-2 border rounded-lg bg-white"
+                >
+                  {suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Raw Material</label>
+                <select
+                  value={purchaseMaterialId}
+                  onChange={(e) => setPurchaseMaterialId(e.target.value)}
+                  className="w-full p-2 border rounded-lg bg-white"
+                >
+                  {materials.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.code}) - {m.unit?.symbol || 'unit'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Quantity</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={purchaseQty}
+                    onChange={(e) => setPurchaseQty(e.target.value)}
+                    className="w-full p-2 border rounded-lg font-bold"
+                    placeholder="100"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Rate / Unit (Rs.)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={purchaseRate}
+                    onChange={(e) => setPurchaseRate(e.target.value)}
+                    className="w-full p-2 border rounded-lg font-bold"
+                    placeholder="45"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">PO / Invoice Reference</label>
+                <input
+                  type="text"
+                  value={purchaseRef}
+                  onChange={(e) => setPurchaseRef(e.target.value)}
+                  className="w-full p-2 border rounded-lg"
+                  placeholder="PO-2026-001"
+                />
+              </div>
+
+              <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-[11px] text-slate-600">
+                Total Value: <span className="font-bold text-slate-900">Rs.{(Number(purchaseQty || 0) * Number(purchaseRate || 0)).toFixed(2)}</span>
+                <span className="block text-[10px] text-slate-500 mt-0.5">
+                  Automatically updates moving weighted-average unit valuation and adds to Stock Ledger.
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-2 pt-2 border-t">
+              <button
+                onClick={() => setIsPurchaseOpen(false)}
+                className="px-3 py-1.5 border rounded-lg text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={createPurchaseMutation.isPending || !purchaseMaterialId || !purchaseSupplierId}
+                onClick={() => {
+                  createPurchaseMutation.mutate({
+                    supplierId: Number(purchaseSupplierId),
+                    referenceNumber: purchaseRef,
+                    items: [
+                      {
+                        materialId: Number(purchaseMaterialId),
+                        quantity: Number(purchaseQty),
+                        unitRate: Number(purchaseRate),
+                      },
+                    ],
+                  });
+                }}
+                className="px-4 py-1.5 font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                {createPurchaseMutation.isPending ? 'Saving...' : 'Post Purchase & Update Stock'}
               </button>
             </div>
           </div>
